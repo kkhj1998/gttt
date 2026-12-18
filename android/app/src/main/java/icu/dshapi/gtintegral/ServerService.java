@@ -14,6 +14,7 @@ import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
 
 public class ServerService extends Service {
+    public static volatile String PY_ERROR = "";
     private static final String CHANNEL = "gt_server";
     private static final int PORT = 8787;
     private static boolean started = false;
@@ -61,6 +62,7 @@ public class ServerService extends Service {
             main.callAttr("configure", getFilesDir().getAbsolutePath() + "/gt.db", PORT, "127.0.0.1");
             main.callAttr("main");
         } catch (Throwable e) {
+            PY_ERROR = e.getClass().getSimpleName() + ": " + e.getMessage();
             Log.e("gt-integral", "python boot failed", e);
         }
     }
