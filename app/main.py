@@ -414,12 +414,29 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch("GET")
 
 
+def _mark(msg):
+    """把启动阶段写进应用私有 boot.log，Android 壳会读它显示"""
+    try:
+        d = os.path.dirname(db.DB_PATH) or "."
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "boot.log"), "a", encoding="utf-8") as f:
+            f.write("[py] " + msg + "\n")
+    except Exception:
+        pass
+
+
 def main():
     db.conn()
     engine.start_thread()
     host = os.environ.get("GT_HOST", "0.0.0.0")
     port = int(os.environ.get("GT_PORT", "8787"))
-    srv = ThreadingHTTPServer((host, port), Handler)
+    _mark("db ready at %s" % db.DB_PATH)
+    try:
+        srv = ThreadingHTTPServer((host, port), Handler)
+        _mark("listening on %s:%d" % (host, port))
+    except Exception as e:
+        _mark("BIND FAILED %s:%d -> %s" % (host, port, e))
+        raise
     print("广铁积分助手已启动（单用户免登录）： http://%s:%d" % (host, port), flush=True)
     try:
         srv.serve_forever()
