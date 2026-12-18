@@ -80,6 +80,7 @@ DEFAULT_SETTINGS = {
     "read_interval": 120,      # 阅读间隔秒（60-360）
     "comment_interval": 1200,  # 留言间隔秒（>=20 分钟）
     "comment_daily": 5,        # 每日留言上限 1-5
+    "comment_board": "站段",   # 留言打在哪个板块
     "comment_pool": [
         "安全意识要时刻在线，班前多看一眼、多问一句，很多隐患就挡住了。",
         "预防为主、防消结合，制度记在心里，动作落在手上。",
