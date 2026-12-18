@@ -61,7 +61,7 @@
     setTheme(localStorage.getItem('gt_theme') || 'light');
     try { await refresh(); } catch (e) { toast(e.message || '加载失败'); }
     render();
-    if (!S.timer) S.timer = setInterval(() => { if (S.user) refresh(true); }, 30000);
+    if (!S.timer) S.timer = setInterval(() => { if (S.user) refresh(true); }, 90000);
   }
 
   async function refresh(silent) {
@@ -266,8 +266,6 @@
         </div>
         <div class="rows">
           <div class="row"><span class="card-desc">手机号</span><b>${esc((S.user || {}).gt_mobile || '--')}</b></div>
-          <div class="row"><span class="card-desc">授权剩余</span>
-            <b class="${s.bind_days_left != null && s.bind_days_left <= 1 ? '' : ''}" style="${s.bind_days_left != null && s.bind_days_left <= 1 ? 'color:var(--brick)' : ''}">${s.bind_days_left != null ? s.bind_days_left + ' 天' : '--'}</b></div>
         </div>
         <div class="actions">
           <button class="btn" data-act="bind-sheet">管理绑定</button>
@@ -360,11 +358,16 @@
           S.tab = v; render(); break;
         case 'engine-start':
           t.disabled = true;
+          try { if (window.GTNative && window.GTNative.startServer) window.GTNative.startServer(); } catch (e) { }
           await api('/api/v1/task/start', { body: {} });
           toast('已开始挂机'); await refresh(); break;
         case 'engine-stop':
           await api('/api/v1/task/stop', { body: {} });
-          toast('已停下'); await refresh(); break;
+          toast('已停止，后台已释放，明天 8 点自动开始');
+          setTimeout(() => {
+            try { if (window.GTNative && window.GTNative.stopServer) window.GTNative.stopServer(); } catch (e) { }
+          }, 900);
+          break;
         case 'run-now':
           toast('正在同步…');
           try { await api('/api/v1/task/run', { body: {} }); } catch (err) { toast(err.message); }
