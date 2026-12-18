@@ -86,6 +86,19 @@ public class MainActivity extends Activity {
             }
 
             @JavascriptInterface
+            public String clip() {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm == null || !cm.hasPrimaryClip()) return "";
+                    ClipData cd = cm.getPrimaryClip();
+                    if (cd == null || cd.getItemCount() == 0) return "";
+                    return cd.getItemAt(0).coerceToText(MainActivity.this).toString();
+                } catch (Exception e) {
+                    return "";
+                }
+            }
+
+            @JavascriptInterface
             public void copy(String text) {
                 try {
                     ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
