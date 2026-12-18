@@ -57,3 +57,18 @@ tasks.configureEach { t ->
         t.dependsOn(syncTask)
     }
 }
+
+// 前端同时进 Android assets，供 MiniHttpd 直接读取
+def syncWebAssets = tasks.register('syncWebAssets', Copy) {
+    from("${rootProject.projectDir}/../web") {
+        into 'web'
+    }
+    into file('src/main/assets')
+    includeEmptyDirs = false
+}
+tasks.named('preBuild').configure { dependsOn syncWebAssets }
+tasks.configureEach { t ->
+    if (t.name.startsWith('merge') && t.name.contains('Assets')) {
+        t.dependsOn(syncWebAssets)
+    }
+}
