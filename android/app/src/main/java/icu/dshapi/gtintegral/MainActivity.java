@@ -39,6 +39,11 @@ public class MainActivity extends Activity {
         ws.setDomStorageEnabled(true);
         ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        ws.setAllowFileAccess(true);
+        ws.setAllowContentAccess(true);
+        // 回退页面来自 file://，只有放开这项才能访问本机接口
+        ws.setAllowFileAccessFromFileURLs(true);
+        ws.setAllowUniversalAccessFromFileURLs(true);
         web.setBackgroundColor(Color.parseColor("#F7F3E6"));
         web.setWebViewClient(new WebViewClient() {
             @Override
