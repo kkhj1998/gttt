@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from . import db, humanize
 from .gt_client import GTClient, GTError, TASK_TOP, TASK_META, refresh_token
 
-TICK_SECONDS = int(__import__("os").environ.get("GT_TICK", "60"))
+TICK_SECONDS = int(__import__("os").environ.get("GT_TICK", "120"))
 HEARTBEAT_SECONDS = int(__import__("os").environ.get("GT_HEARTBEAT", "180"))
 HUMAN = __import__("os").environ.get("GT_HUMAN", "1") != "0"
 
@@ -67,6 +67,20 @@ def _daily_goal(uid, cap):
         g = humanize.daily_goal(cap, uid, db.today())
         _goal_cache[key] = g
     return g
+
+
+def _auth_flag(need=True):
+    """授权失效标记，Android 壳据此发通知"""
+    try:
+        import os
+        p = os.path.join(os.path.dirname(db.DB_PATH), "need_auth.flag")
+        if need:
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("1")
+        elif os.path.exists(p):
+            os.remove(p)
+    except Exception:
+        pass
 
 
 def _log(uid, level, task, message):
@@ -329,6 +343,7 @@ def tick_all(reason="scheduled"):
             tick_user(u, client, reason)
         except GTError as e:
             if e.unauthorized:
+                _auth_flag(True)
                 db.update_user(uid, engine_on=0, last_error="授权失效，请重新绑定")
                 _log(uid, "error", "bind", "授权已失效（%s），引擎自动停止，请重新绑定" % e.message)
             else:
