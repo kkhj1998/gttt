@@ -165,6 +165,10 @@ def api_bind_token(ctx):
         raise ApiError("校验失败：%s" % res, 400)
     db.update_user(ctx.uid, gt_token=token, gt_mobile=mobile, gt_auth_prefix=prefix,
                    gt_bound_at=db.iso(), last_error=None)
+    try:
+        engine._auth_flag(False)
+    except Exception:
+        pass
     db.add_log(ctx.uid, "success", "bind", "广铁授权绑定成功（鉴权前缀：%s）" % (prefix or "无"))
     engine.start_user(ctx.uid)
     return {"ok": True, "snapshot": res}
@@ -463,6 +467,17 @@ def main():
     except KeyboardInterrupt:
         engine.stop_thread()
         srv.shutdown()
+
+
+def set_engine(on):
+    """供 Android 壳调用：开/关引擎（不销毁 HTTP 服务）"""
+    u = db.local_user()
+    db.update_user(u["id"], engine_on=1 if on else 0)
+    if on:
+        engine.start_user(u["id"])
+    else:
+        engine.stop_user(u["id"])
+    return bool(on)
 
 
 def configure(db_path=None, port=None, host=None):
