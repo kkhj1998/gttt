@@ -397,9 +397,14 @@
           await api('/api/v1/settings', { body: { comment_pool: pool } });
           toast('留言券已保存'); break;
         }
-        case 'oauth':
-          window.open(OAUTH_URL, '_blank');
-          toast('授权后复制跳转链接回本页'); break;
+        case 'oauth': {
+          let opened = false;
+          try { opened = !!(window.GTNative && window.GTNative.openWework(OAUTH_URL)); } catch (e) { }
+          if (!opened) { try { window.open(OAUTH_URL, '_blank'); } catch (e) { } }
+          toast(opened ? '已复制授权链接并唤起企业微信，授权后回本页自动绑定'
+                       : '已复制授权链接，请到企业微信里粘贴打开，授权后回本页');
+          break;
+        }
         case 'open-platform':
           window.open(PLATFORM_URL, '_blank');
           toast('在微信里打开后复制带 code 的链接'); break;
