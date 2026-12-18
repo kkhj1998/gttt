@@ -4,6 +4,10 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const S = { user: null, status: null, tab: 'home', timer: null };
 
+  // 当页面来自 file:// 或 asset loader 时，接口回落到本机服务
+  const APP_SHELL = location.protocol === 'file:' || location.hostname === 'appassets.androidplatform.net';
+  const API_BASE = APP_SHELL ? 'http://127.0.0.1:8765' : '';
+
   // 授权链接（用户指定版本，原样使用）
   const OAUTH_URL = 'https://open.weixin.qq.com/connect/oauth2/authorize?appid=ww2dd5ef4513728159'
     + '&redirect_uri=https%3A%2F%2Fgt-wx.gtrmt.cn%2F%:%2F'
@@ -37,7 +41,7 @@
     opt = opt || {};
     const headers = { 'Accept': 'application/json' };
     if (opt.body) headers['Content-Type'] = 'application/json';
-    const r = await fetch(path, {
+    const r = await fetch(API_BASE + path, {
       method: opt.method || (opt.body ? 'POST' : 'GET'),
       headers, body: opt.body ? JSON.stringify(opt.body) : undefined, credentials: 'same-origin'
     });
