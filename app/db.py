@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS users (
   expires_at TEXT,
   gt_token TEXT,
   gt_auth_prefix TEXT,
+  gt_refresh_at TEXT,
   gt_mobile TEXT,
   gt_nick TEXT,
   gt_bound_at TEXT,
@@ -125,7 +126,7 @@ def _ensure_init():
     c = sqlite3.connect(DB_PATH, timeout=15)
     c.executescript(SCHEMA)
     # 老库平滑补列
-    for col, ddl in (("gt_auth_prefix", "TEXT"),):
+    for col, ddl in (("gt_auth_prefix", "TEXT"), ("gt_refresh_at", "TEXT")):
         try:
             c.execute("ALTER TABLE users ADD COLUMN %s %s" % (col, ddl))
         except sqlite3.OperationalError:
