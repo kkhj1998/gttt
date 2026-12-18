@@ -6,7 +6,9 @@ import android.app.NotificationManager;
 import android.app.Service;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.util.Log;
 
 import com.chaquo.python.PyObject;
@@ -22,6 +24,7 @@ import java.util.Locale;
 public class ServerService extends Service {
     public static volatile String PY_ERROR = "";
     private static final String CHANNEL = "gt_server";
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     static void logBoot(Service s, String msg) {
         Log.i("gt-integral", msg);
@@ -44,14 +47,47 @@ public class ServerService extends Service {
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setOngoing(true).build();
         startForeground(1, n);
-        logBoot(this, "service onStartCommand");
+        String cmd = intent == null ? "" : intent.getStringExtra("cmd");
+        logBoot(this, "service onStartCommand cmd=" + cmd);
+        if ("pause".equals(cmd) || "shutdown".equals(cmd)) {
+            Schedule.startAt8(this);
+            stopForeground(true);
+            stopSelf();
+            if ("shutdown".equals(cmd)) {
+                handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 800);
+            }
+        } else if ("resume".equals(cmd) || "auto".equals(cmd)) {
+            Schedule.cancel(this);
+            if ("auto".equals(cmd)) setEngine(true);
+        }
         Schedule.cancel(this);
+
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                checkAuth();
+                handler.postDelayed(this, 240_000L);
+            }
+        }, 20_000L);
 
         if (!Python.isStarted()) {
             Thread t = new Thread(this::bootPython, "gt-python");
             t.start();
         }
         return START_STICKY;
+    }
+
+    private void setEngine(final boolean on) {
+        new Thread(() -> {
+            try {
+                Python py = Python.getInstance();
+                PyObject main = py.getModule("app.main");
+                main.callAttr("set_engine", on);
+                logBoot(this, "set_engine " + on);
+            } catch (Throwable e) {
+                logBoot(this, "set_engine failed " + e.getMessage());
+            }
+        }, "gt-engine-switch").start();
     }
 
     private void bootPython() {
@@ -81,6 +117,34 @@ public class ServerService extends Service {
         NotificationChannel ch = new NotificationChannel(CHANNEL, "积分手账运行中", NotificationManager.IMPORTANCE_LOW);
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
+        NotificationChannel alert = new NotificationChannel("gt_alert", "授权与异常提醒", NotificationManager.IMPORTANCE_HIGH);
+        nm.createNotificationChannel(alert);
+    }
+
+    /** 授权失效时发一条可点击的通知 */
+    private void checkAuth() {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), "need_auth.flag");
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (f.exists()) {
+                Intent open = new Intent(this, MainActivity.class);
+                open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                PendingIntent pi = PendingIntent.getActivity(this, 2, open, flags);
+                Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                        ? new Notification.Builder(this, "gt_alert") : new Notification.Builder(this);
+                b.setContentTitle("授权已失效")
+                        .setContentText("点开积分手账，重新授权后继续挂机")
+                        .setSmallIcon(android.R.drawable.stat_sys_warning)
+                        .setContentIntent(pi)
+                        .setAutoCancel(true);
+                nm.notify(2, b.build());
+            } else {
+                nm.cancel(2);
+            }
+        } catch (Throwable ignored) { }
     }
 
     @Override
