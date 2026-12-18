@@ -100,13 +100,38 @@ public class MainActivity extends Activity {
                 web.loadUrl(URL);
                 return;
             }
-            if (attempt > 90) {
+            if (attempt > 240) {
                 String err = ServerService.PY_ERROR;
-                showPage("本地服务没起来", err == null || err.isEmpty() ? "初始化超时" : err);
+                String boot = readBootLog();
+                String detail = (err == null || err.isEmpty() ? "初始化超时" : err)
+                        + (boot.isEmpty() ? "" : "<br><br><span style='font-size:12px;color:#8A8371'>" + boot + "</span>");
+                showPage("本地服务没起来", detail);
                 return;
             }
             waitAndLoad(attempt + 1);
-        }, attempt == 0 ? 400 : 350);
+        }, attempt == 0 ? 400 : 900);
+    }
+
+    private String readBootLog() {
+        try {
+            java.io.File f = new java.io.File(getFilesDir(), "boot.log");
+            if (!f.exists()) return "";
+            byte[] b = new byte[(int) Math.min(f.length(), 4000)];
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            int n = in.read(b);
+            in.close();
+            String s = new String(b, 0, Math.max(0, n), "UTF-8");
+            String[] lines = s.split("\n");
+            int from = Math.max(0, lines.length - 8);
+            StringBuilder sb = new StringBuilder();
+            for (int i = from; i < lines.length; i++) {
+                if (sb.length() > 0) sb.append("<br>");
+                sb.append(lines[i].replace("<", "&lt;"));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     private boolean portOpen() {
