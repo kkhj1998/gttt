@@ -1,13 +1,20 @@
 package icu.dshapi.gtintegral;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
-import android.net.Uri;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
 
 import java.net.InetSocketAddress;
 import java.net.Socket;
@@ -15,30 +22,75 @@ import java.net.Socket;
 public class MainActivity extends Activity {
     private static final String URL = "http://127.0.0.1:8787/";
     private WebView web;
+    private String lastClip = "";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        startServer();
+        Intent svc = new Intent(this, ServerService.class);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc);
+        else startService(svc);
 
         web = new WebView(this);
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setDatabaseEnabled(true);
-        s.setCacheMode(WebSettings.LOAD_DEFAULT);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        web.setWebViewClient(new WebViewClient());
-        setContentView(web);
+        WebSettings ws = web.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        web.setBackgroundColor(Color.parseColor("#F7F3E6"));
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse er) {
+                if (req.getUrl() != null && req.getUrl().toString().startsWith(URL)) {
+                    showPage("页面加载失败", "HTTP " + er.getStatusCode());
+                }
+            }
 
+            @Override
+            public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError er) {
+                if (req.isForMainFrame()) {
+                    showPage("连接本地服务失败", String.valueOf(er.getDescription()));
+                }
+            }
+        });
+        setContentView(web);
+        showPage("正在启动", "首次启动要解压运行环境，请稍等…");
         waitAndLoad(0);
     }
 
-    private void startServer() {
-        Intent i = new Intent(this, ServerService.class);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i);
-        else startService(i);
+    @Override
+    protected void onResume() {
+        super.onResume();
+        injectClipboard();
+    }
+
+    /** 从微信授权回到 App 时，把剪贴板里的授权链接直接交给页面自动绑定 */
+    private void injectClipboard() {
+        if (web == null) return;
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null || !cm.hasPrimaryClip()) return;
+            ClipData cd = cm.getPrimaryClip();
+            if (cd == null || cd.getItemCount() == 0) return;
+            String text = cd.getItemAt(0).coerceToText(this).toString();
+            if (text == null || !text.matches("(?s).*[?&]code=[A-Za-z0-9_\\-]{20,}.*")) return;
+            if (text.equals(lastClip)) return;
+            lastClip = text;
+            web.evaluateJavascript("window.__gtClip&&window.__gtClip(" + JSONObject.quote(text) + ")", null);
+        } catch (Exception ignored) { }
+    }
+
+    private void showPage(String title, String detail) {
+        if (web == null) return;
+        String html = "<meta name=viewport content='width=device-width'>"
+                + "<body style='margin:0;padding:34px 24px;background:#F7F3E6;color:#2C2A22;"
+                + "font:15px/1.75 -apple-system,BlinkMacSystemFont,sans-serif'>"
+                + "<div style='font-size:11px;letter-spacing:.24em;color:#8A8371'>积分手账</div>"
+                + "<h2 style='margin:12px 0 8px;font-size:19px'>" + title + "</h2>"
+                + "<p style='color:#6C6553;margin:0'>" + detail + "</p>"
+                + "<p style='color:#8A8371;font-size:12px;margin-top:20px'>持续失败时：确认已允许后台运行，再退出重开一次。</p>"
+                + "</body>";
+        web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
 
     private void waitAndLoad(int attempt) {
@@ -48,15 +100,13 @@ public class MainActivity extends Activity {
                 web.loadUrl(URL);
                 return;
             }
-            if (attempt > 80) {
-                web.loadData(
-                        "<!doctype html><meta name=viewport content='width=device-width'><body style='font:16px/1.7 -apple-system;padding:28px;color:#2C2A22;background:#F7F3E6'>"
-                                + "<h3>本地服务还没起来</h3><p>再等几秒，或退出重开。若长期失败，检查是否禁用了后台运行。</p>",
-                        "text/html", "utf-8");
+            if (attempt > 90) {
+                String err = ServerService.PY_ERROR;
+                showPage("本地服务没起来", err == null || err.isEmpty() ? "初始化超时" : err);
                 return;
             }
             waitAndLoad(attempt + 1);
-        }, attempt == 0 ? 500 : 400);
+        }, attempt == 0 ? 400 : 350);
     }
 
     private boolean portOpen() {
