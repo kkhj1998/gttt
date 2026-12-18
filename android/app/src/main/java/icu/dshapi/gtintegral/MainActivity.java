@@ -24,6 +24,7 @@ public class MainActivity extends Activity {
     private static final String URL = "http://127.0.0.1:" + PORT + "/";
     private WebView web;
     private String lastClip = "";
+    private boolean fellBack = false;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -43,7 +44,12 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedHttpError(WebView v, WebResourceRequest req, WebResourceResponse er) {
                 if (req.getUrl() != null && req.getUrl().toString().startsWith(URL)) {
-                    showPage("页面加载失败", "HTTP " + er.getStatusCode());
+                    if (!fellBack) {
+                        fellBack = true;
+                        loadFromAssets();
+                    } else {
+                        showPage("页面加载失败", "HTTP " + er.getStatusCode());
+                    }
                 }
             }
 
@@ -116,6 +122,22 @@ public class MainActivity extends Activity {
                 web.postDelayed(() -> waitAndLoad(attempt + 1), 600);
             });
         }, "gt-probe").start();
+    }
+
+    /** 接口页出错时回退到打包在 assets 里的同一份前端 */
+    private void loadFromAssets() {
+        try {
+            java.io.InputStream in = getAssets().open("web/index.html");
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            web.loadDataWithBaseURL("file:///android_asset/web/", bos.toString("UTF-8"),
+                    "text/html", "utf-8", null);
+        } catch (Exception e) {
+            showPage("页面加载失败", String.valueOf(e));
+        }
     }
 
     private String readBootLog() {
