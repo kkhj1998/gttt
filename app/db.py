@@ -78,8 +78,16 @@ DEFAULT_SETTINGS = {
     "step": True,
     "read_interval": 120,      # 阅读间隔秒（60-360）
     "comment_interval": 1200,  # 留言间隔秒（>=20 分钟）
-    "comment_daily": 1,        # 每日留言上限 1-5
-    "comment_pool": [],
+    "comment_daily": 5,        # 每日留言上限 1-5
+    "comment_pool": [
+        "安全意识要时刻在线，班前多看一眼、多问一句，很多隐患就挡住了。",
+        "预防为主、防消结合，制度记在心里，动作落在手上。",
+        "人民铁路为人民，岗位虽小责任不小，把每件小事做扎实。",
+        "内容很实用，已转给班组同事一起学，互相提醒比一个人记更牢。",
+        "集团发展离不开每个人的努力，从自己岗位做起，共勉。",
+        "读后有启发，希望多推送这类贴近一线的务实内容。",
+        "学到的不只是知识，更是习惯，下班回家也把安全这根弦绷紧。",
+    ],
 }
 
 
@@ -167,6 +175,9 @@ def user_settings(u):
         s.update(json.loads(u.get("settings") or "{}"))
     except Exception:
         pass
+    # 旧库/空池自动补上内置模板
+    if not s.get("comment_pool"):
+        s["comment_pool"] = list(DEFAULT_SETTINGS["comment_pool"])
     return s
 
 
