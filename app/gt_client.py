@@ -315,9 +315,17 @@ class GTClient:
         for it in ret if isinstance(ret, list) else []:
             if not isinstance(it, dict):
                 continue
+            col = it.get("column")
+            if isinstance(col, dict):
+                cols = " ".join(str(v) for v in col.values())
+            elif isinstance(col, (list, tuple)):
+                cols = " ".join(str(v) for v in col)
+            else:
+                cols = str(col or "")
             out.append({
                 "id": str(it.get("_cid") or it.get("id") or it.get("contentId") or ""),
                 "title": it.get("title") or "",
+                "columns": cols,
             })
         return out
 
@@ -475,6 +483,15 @@ class GTClient:
         if got == 0 and real is None:
             raise GTError("STEP_FAIL", "步数积分未领取成功")
         return got
+
+
+def refresh_token(token):
+    """用现有令牌续期：POST /code/check -> 新 token（前端也是这么刷的）"""
+    data, _ = _post("/code/check", {}, token, "POST", "Bearer ", timeout=15)
+    newtok = data.get("token")
+    if not newtok:
+        raise GTError("NO_TOKEN", "续期未返回 token")
+    return newtok, (data.get("user") or {})
 
 
 def probe_token(token, mobile=None):
