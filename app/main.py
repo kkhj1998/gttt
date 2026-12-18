@@ -293,6 +293,23 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write("[http] %s - %s\n" % (self.address_string(), fmt % args))
 
     # -- 响应
+    def parse_request(self):
+        ok = super().parse_request()
+        if not ok:
+            try:
+                _mark("BAD_REQUEST line=%r" % (self.raw_requestline[:160],))
+            except Exception:
+                pass
+        return ok
+
+    def do_OPTIONS(self):
+        self._send(204, b"", extra={
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type,Authorization",
+            "Access-Control-Max-Age": "600",
+        })
+
     def _send(self, status, payload, ctype="application/json; charset=utf-8", extra=None):
         raw = payload if isinstance(payload, bytes) else json.dumps(payload, ensure_ascii=False).encode()
         self.send_response(status)
@@ -300,6 +317,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Access-Control-Allow-Origin", "*")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
