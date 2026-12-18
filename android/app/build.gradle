@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'icu.dshapi.gtintegral'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'icu.dshapi.gtintegral'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        python {
+            version '3.11'
+            pip {}
+        }
+    }
+}
+
+// 把仓库里的 app/ 与 web/ 同步进 Python 源目录，避免重复维护
+def syncTask = tasks.register('syncPython', Copy) {
+    from("${rootProject.projectDir}/../app") {
+        into 'app'
+        exclude '**/__pycache__/**'
+    }
+    from("${rootProject.projectDir}/../web") {
+        into 'web'
+    }
+    into file('src/main/python')
+    includeEmptyDirs = false
+}
+tasks.named('preBuild').configure { dependsOn syncTask }

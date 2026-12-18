@@ -1,0 +1,10 @@
+data/
+__pycache__/
+*.pyc
+*.pyo
+build/
+.gradle/
+*.apk
+*.zip
+.DS_Store
+android/app/src/main/python/
