@@ -51,3 +51,9 @@ def syncTask = tasks.register('syncPython', Copy) {
     includeEmptyDirs = false
 }
 tasks.named('preBuild').configure { dependsOn syncTask }
+// 让 Chaquopy 的源码合并任务显式依赖同步任务，避免隐式依赖校验失败
+tasks.configureEach { t ->
+    if (t.name.startsWith('merge') && t.name.contains('PythonSources')) {
+        t.dependsOn(syncTask)
+    }
+}
