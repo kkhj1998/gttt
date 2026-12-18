@@ -29,19 +29,12 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    packaging {
-        jniLibs {
-            useLegacyPackaging true
-        }
-    }
 }
 
 chaquopy {
     defaultConfig {
-        python {
-            version '3.11'
-            pip {}
-        }
+        version = '3.11'
+        pip {}
     }
 }
 
