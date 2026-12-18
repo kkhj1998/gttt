@@ -62,7 +62,7 @@ public class ServerService extends Service {
             PyObject main = py.getModule("app.main");
             logBoot(this, "app.main imported");
             PyObject info = main.callAttr("configure",
-                    getFilesDir().getAbsolutePath() + "/gt.db", 8787, "127.0.0.1");
+                    getFilesDir().getAbsolutePath() + "/gt.db", 8765, "0.0.0.0");
             logBoot(this, "configure ok: " + info);
             logBoot(this, "calling main()");
             main.callAttr("main");
