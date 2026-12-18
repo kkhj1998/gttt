@@ -17,7 +17,7 @@ _lock = threading.Lock()
 _last_hit = {}
 
 # 活跃时段（真实用户大致在线时间）；边界再叠加随机分钟
-ACTIVE_START = (6, 40)
+ACTIVE_START = (8, 0)
 ACTIVE_END = (23, 5)
 EDGE_SOFT = 35  # 边界外仍可能出现的分钟数
 
