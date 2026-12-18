@@ -20,7 +20,8 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 public class MainActivity extends Activity {
-    private static final String URL = "http://127.0.0.1:8787/";
+    private static final int PORT = 8765;
+    private static final String URL = "http://127.0.0.1:" + PORT + "/";
     private WebView web;
     private String lastClip = "";
 
@@ -136,7 +137,7 @@ public class MainActivity extends Activity {
 
     private boolean portOpen() {
         try (Socket sk = new Socket()) {
-            sk.connect(new InetSocketAddress("127.0.0.1", 8787), 300);
+            sk.connect(new InetSocketAddress("127.0.0.1", PORT), 300);
             return true;
         } catch (Exception e) {
             return false;
