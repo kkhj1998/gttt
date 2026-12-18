@@ -6,12 +6,14 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebViewClient;
 
 import org.json.JSONObject;
@@ -65,6 +67,32 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public boolean openWework(String url) {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("授权链接", url));
+                } catch (Exception ignored) { }
+                try {
+                    Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                    i.setPackage("com.tencent.wework");
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(i);
+                    return true;
+                } catch (Exception e) {
+                    return false;
+                }
+            }
+
+            @JavascriptInterface
+            public void copy(String text) {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("授权链接", text));
+                } catch (Exception ignored) { }
+            }
+        }, "GTNative");
         setContentView(web);
         showPage("正在启动", "首次启动要解压运行环境，请稍等…");
         waitAndLoad(0);
