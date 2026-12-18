@@ -45,6 +45,7 @@ public class ServerService extends Service {
                 .setOngoing(true).build();
         startForeground(1, n);
         logBoot(this, "service onStartCommand");
+        Schedule.cancel(this);
 
         if (!Python.isStarted()) {
             Thread t = new Thread(this::bootPython, "gt-python");
