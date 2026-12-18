@@ -347,7 +347,9 @@ def _loop():
             tick_all("scheduled")
         except Exception:
             pass
-        _stop.wait(TICK_SECONDS)
+        # 休息时段低频，减少唤醒与耗电
+        aw = humanize.in_active_window()
+        _stop.wait(TICK_SECONDS if aw else max(TICK_SECONDS, 300))
 
 
 def start_thread():
@@ -435,13 +437,6 @@ def summary(uid):
     for i in range(6, -1, -1):
         day = (today_d - timedelta(days=i)).strftime("%Y-%m-%d")
         trend.append({"day": day, "total": raw.get(day, 0)})
-    bind_expire_days = None
-    if u.get("gt_bound_at"):
-        try:
-            bt = datetime.fromisoformat(u["gt_bound_at"]).astimezone()
-            bind_expire_days = round((bt + timedelta(days=4) - datetime.now().astimezone()).total_seconds() / 86400, 1)
-        except Exception:
-            pass
     return {
         "today_total": today_total,
         "cap_total": cap_total,
@@ -449,7 +444,6 @@ def summary(uid):
         "trend": trend,
         "engine_on": bool(u.get("engine_on")),
         "bound": bool(u.get("gt_token")),
-        "bind_days_left": bind_expire_days,
         "mock": GTClient(u.get("gt_token"), uid=uid, auth_prefix=u.get("gt_auth_prefix")).mock,
         "human": HUMAN,
         "daily_goal": _daily_goal(uid, sum(v for k, v in TASK_TOP.items() if k != "comment")),
