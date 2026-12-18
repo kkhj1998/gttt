@@ -61,7 +61,10 @@
     setTheme(localStorage.getItem('gt_theme') || 'light');
     try { await refresh(); } catch (e) { toast(e.message || '加载失败'); }
     render();
-    if (!S.timer) S.timer = setInterval(() => { if (S.user) refresh(true); }, 90000);
+    if (!S.timer) S.timer = setInterval(() => {
+      if (!S.user || document.hidden) return;   // 后台不轮询，省电
+      refresh(true);
+    }, 90000);
   }
 
   async function refresh(silent) {
@@ -358,14 +361,14 @@
           S.tab = v; render(); break;
         case 'engine-start':
           t.disabled = true;
-          try { if (window.GTNative && window.GTNative.startServer) window.GTNative.startServer(); } catch (e) { }
+          try { if (window.GTNative && window.GTNative.resumeEngine) window.GTNative.resumeEngine(); } catch (e) { }
           await api('/api/v1/task/start', { body: {} });
           toast('已开始挂机'); await refresh(); break;
         case 'engine-stop':
           await api('/api/v1/task/stop', { body: {} });
           toast('已停止，后台已释放，明天 8 点自动开始');
           setTimeout(() => {
-            try { if (window.GTNative && window.GTNative.stopServer) window.GTNative.stopServer(); } catch (e) { }
+            try { if (window.GTNative && window.GTNative.pauseEngine) window.GTNative.pauseEngine(); } catch (e) { }
           }, 900);
           break;
         case 'run-now':
