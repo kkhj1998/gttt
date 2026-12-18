@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timedelta
 
 from . import db, humanize
-from .gt_client import GTClient, GTError, TASK_TOP, TASK_META
+from .gt_client import GTClient, GTError, TASK_TOP, TASK_META, refresh_token
 
 TICK_SECONDS = int(__import__("os").environ.get("GT_TICK", "60"))
 HEARTBEAT_SECONDS = int(__import__("os").environ.get("GT_HEARTBEAT", "180"))
@@ -77,6 +77,34 @@ def _save_snapshot(uid, snap):
     db.save_daily(uid, db.today(), snap.get("today_total", 0), snap.get("items", {}))
 
 
+def _submit_comment(uid, client, st):
+    """留言：不计入每日目标，按设定的板块挑一条内容提交"""
+    daily_cap = max(1, min(5, int(st.get("comment_daily") or 1)))
+    used = db.count_done(uid, db.today(), "comment")
+    if not st.get("comment") or used >= daily_cap:
+        return False
+    if not _due(uid, "comment", 0) or (HUMAN and humanize.maybe(0.2)):
+        return False
+    pool = [c for c in (st.get("comment_pool") or []) if c.strip()] or BUILTIN_COMMENTS
+    board = (st.get("comment_board") or "").strip()
+    try:
+        items = client.contents(1, 30)
+        it = None
+        if board:
+            it = next((x for x in items if board in (x.get("column") or "")), None)
+        if it is None:
+            it = items[0] if items else None
+        if it:
+            client.do_comment(it["id"], it["title"], random.choice(pool))
+            db.mark_done(uid, db.today(), "comment", "c%d" % (_now()))
+            _log(uid, "success", "comment", "在「%s」提交留言（%d/%d）"
+                 % (it.get("column") or "内容", used + 1, daily_cap))
+    except GTError as e:
+        _log(uid, "warn", "comment", "留言失败：%s" % e.message)
+    _plan_next(uid, "comment", max(1200, int(st.get("comment_interval") or 1500)))
+    return True
+
+
 def _read_round(uid, client, st, tasks, changed):
     """一轮阅读：先点开详情，按标题长度决定停留，再分片上报时长。"""
     try:
@@ -142,14 +170,18 @@ def tick_user(u, client, reason="scheduled"):
         tasks.setdefault(t, 0)
 
     # 每日目标浮动：不是每天都机械刷满
-    goal = _daily_goal(uid, sum(TASK_TOP.values()))
-    if HUMAN and sum(tasks.values()) >= goal:
+    cap_all = sum(TASK_TOP.values())
+    goal = _daily_goal(uid, cap_all - TASK_TOP["comment"])   # 留言不计入目标
+    def _score(t):
+        return sum(v for k, v in t.items() if k != "comment")
+
+    if HUMAN and _score(tasks) >= goal:
         key = (uid, db.today(), "goal")
         if key not in _idle_logged:
             _idle_logged.add(key)
-            _log(uid, "info", "engine", "今日目标 %d 分已达成，转入低频状态" % goal)
-        if not _due(uid, "step", 0):
-            return []
+            _log(uid, "success", "engine", "今日 %d 分已达成，明天 8:00 继续；留言未满会继续发" % goal)
+        _submit_comment(uid, client, st)
+        return changed
 
     # 1) 签到
     if st.get("sign") and tasks["sign"] < TASK_TOP["sign"]:
@@ -224,21 +256,8 @@ def tick_user(u, client, reason="scheduled"):
                 _log(uid, "warn", "share", "分享失败：%s" % e.message)
             _plan_next(uid, "share", _gap("share", 420))
 
-    # 6) 留言（间隔 >=20 分钟，每日上限 1-5）
-    daily_cap = max(1, min(5, int(st.get("comment_daily") or 1)))
-    used = db.count_done(uid, db.today(), "comment")
-    if (st.get("comment") and used < daily_cap and tasks["comment"] < TASK_TOP["comment"]
-            and _due(uid, "comment", 0) and not (HUMAN and humanize.maybe(0.2))):
-        pool = [c for c in (st.get("comment_pool") or []) if c.strip()] or BUILTIN_COMMENTS
-        try:
-            items = client.contents(1, 10)
-            it = items[0] if items else {"id": "x", "title": "内容"}
-            client.do_comment(it["id"], it["title"], random.choice(pool))
-            db.mark_done(uid, db.today(), "comment", "c%d" % (_now()))
-            _log(uid, "info", "comment", "已提交留言（待采用后计分）")
-        except GTError as e:
-            _log(uid, "warn", "comment", "留言失败：%s" % e.message)
-        _plan_next(uid, "comment", max(1200, int(st.get("comment_interval") or 1500)))
+    # 6) 留言（不计入目标，按板块提交）
+    _submit_comment(uid, client, st)
 
     # 7) 步数（每 10 分钟检查一次）
     if st.get("step") and tasks["step"] < TASK_TOP["step"] and _due(uid, "step", 0):
@@ -256,6 +275,33 @@ def tick_user(u, client, reason="scheduled"):
     if changed:
         _log(uid, "info", "engine", "本轮得分：%s" % "、".join("%s+%d" % c for c in changed))
     return changed
+
+
+def _maybe_refresh(u):
+    """令牌每 6 小时续一次；平台端有效期内即可换新，避免反复授权"""
+    if not u.get("gt_token"):
+        return
+    last = u.get("gt_refresh_at")
+    if last:
+        try:
+            from datetime import datetime as _dt
+            if (_dt.now().astimezone() - _dt.fromisoformat(last)).total_seconds() < 6 * 3600:
+                return
+        except Exception:
+            pass
+    try:
+        newtok, gu = refresh_token(u["gt_token"])
+        db.update_user(u["id"], gt_token=newtok, gt_refresh_at=db.iso(),
+                       gt_mobile=gu.get("mobile") or u.get("gt_mobile"),
+                       gt_nick=gu.get("name") or u.get("gt_nick"), last_error=None)
+        db.add_log(u["id"], "info", "bind", "授权已自动续期")
+        _snap_cache.pop(u["id"], None)
+        u["gt_token"] = newtok
+    except GTError as e:
+        if e.unauthorized:
+            db.add_log(u["id"], "error", "bind", "续期失败：令牌已失效，需要重新授权")
+        else:
+            db.add_log(u["id"], "warn", "bind", "续期异常：%s" % e.message)
 
 
 def tick_all(reason="scheduled"):
@@ -277,6 +323,7 @@ def tick_all(reason="scheduled"):
                     continue
             except Exception:
                 pass
+        _maybe_refresh(u)
         client = GTClient(u.get("gt_token"), u.get("gt_mobile"), uid, u.get("gt_auth_prefix"))
         try:
             tick_user(u, client, reason)
@@ -405,8 +452,9 @@ def summary(uid):
         "bind_days_left": bind_expire_days,
         "mock": GTClient(u.get("gt_token"), uid=uid, auth_prefix=u.get("gt_auth_prefix")).mock,
         "human": HUMAN,
-        "daily_goal": _daily_goal(uid, sum(TASK_TOP.values())),
+        "daily_goal": _daily_goal(uid, sum(v for k, v in TASK_TOP.items() if k != "comment")),
         "comment_used": db.count_done(uid, db.today(), "comment"),
+        "comment_done": db.count_done(uid, db.today(), "comment") >= int(db.user_settings(u).get("comment_daily") or 1),
         "comment_cap": int(db.user_settings(u).get("comment_daily") or 1),
         "last_seen": u.get("last_seen"),
         "last_error": u.get("last_error"),
