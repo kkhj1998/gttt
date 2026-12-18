@@ -266,7 +266,7 @@
         </div>
         <div class="actions">
           <button class="btn" data-act="bind-sheet">管理绑定</button>
-          <button class="btn ghost" data-act="oauth">获取授权链接</button>
+          <button class="btn ghost" data-act="oauth">微信内授权（自动回填）</button>
         </div>
       </div>
 
@@ -305,8 +305,8 @@
       sub: '当前：' + (S.status && S.status.summary && S.status.summary.bound ? '已绑定' : '未绑定'),
       body: `
         <div class="steps">
-          <p>点下方「获取授权链接」，在微信里打开并同意授权，页面会跳回平台并带上 <b>code</b>。</p>
-          <p>复制地址栏（或跳转页右上角「···」→ 复制链接），回到本页粘贴。</p>
+          <p>点「微信内授权」会打开企业微信授权页，同意后返回本 App：App 会自动读取剪贴板里的 <b>code</b> 并完成绑定。</p>
+          <p>若没有自动绑定，也可在微信里复制跳转链接，回到本页粘贴后点「一键绑定」。</p>
           <p>授权码 5 分钟内有效且只能用一次，粘贴后立刻点「一键绑定」。</p>
         </div>
         <div class="field"><label>授权链接（含 code=）</label>
@@ -316,7 +316,7 @@
           <button class="btn" data-act="bind-submit">一键绑定</button>
         </div>
         <div class="actions" style="margin-top:10px">
-          <button class="btn ghost" data-act="oauth">获取授权链接</button>
+          <button class="btn ghost" data-act="oauth">微信内授权（自动回填）</button>
           <button class="btn ghost" data-act="open-platform">打开平台</button>
         </div>
         <button class="btn brick block" data-act="unbind" style="margin-top:10px">解绑</button>
@@ -440,6 +440,26 @@
       }
     } catch (err) { toast(err.message || '操作失败'); }
   });
+
+  async function autoBindFromClip(raw) {
+    if (!S.status || !S.status.summary) return;
+    if (S.status.summary.bound) return;   // 已绑定就不覆盖，避免误换票
+    try {
+      const res = await api('/api/v1/bind', { body: { url: raw } });
+      toast(res.mobile ? ('已自动绑定：' + res.mobile) : '已自动绑定');
+      await refresh();
+    } catch (e) {
+      toast('自动绑定失败：' + e.message);
+    }
+  }
+
+  // 由 Android 壳在回到前台时调用（从微信授权返回后自动回填）
+  window.__gtClip = function (text) {
+    if (!text || S.clip === text) return;
+    if (!/[?&]code=[A-Za-z0-9_\-]{20,}/.test(text)) return;
+    S.clip = text;
+    autoBindFromClip(text);
+  };
 
   function render() {
     const root = $('#app');
