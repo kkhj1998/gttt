@@ -123,6 +123,8 @@ def api_settings(ctx):
             st["comment_daily"] = max(1, min(5, int(body["comment_daily"])))
         except Exception:
             pass
+    if "comment_board" in body:
+        st["comment_board"] = str(body["comment_board"])[:24].strip() or "站段"
     if "comment_pool" in body:
         pool = body["comment_pool"]
         if isinstance(pool, str):
