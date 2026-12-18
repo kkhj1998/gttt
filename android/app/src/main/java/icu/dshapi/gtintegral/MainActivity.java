@@ -86,17 +86,20 @@ public class MainActivity extends Activity {
             }
 
             @JavascriptInterface
-            public void stopServer() {
-                stopService(new Intent(MainActivity.this, ServerService.class));
+            public void pauseEngine() {
+                // 只撤前台通知并排 8 点闹钟，HTTP 服务保留，避免再次进入卡在“正在启动”
+                Intent i = new Intent(MainActivity.this, ServerService.class);
+                i.putExtra("cmd", "shutdown");
+                try { startForegroundService(i); } catch (Exception e) { startService(i); }
                 Schedule.startAt8(MainActivity.this);
             }
 
             @JavascriptInterface
-            public void startServer() {
+            public void resumeEngine() {
                 Schedule.cancel(MainActivity.this);
                 Intent i = new Intent(MainActivity.this, ServerService.class);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i);
-                else startService(i);
+                i.putExtra("cmd", "resume");
+                try { startForegroundService(i); } catch (Exception e) { startService(i); }
             }
 
             @JavascriptInterface
