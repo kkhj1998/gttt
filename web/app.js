@@ -130,11 +130,11 @@
           </div>
           <div class="hero-copy">
             <div class="kicker">TODAY / 每日积分</div>
-            <div class="big">${pct >= 100 ? '今天的额度已经收满，收工。' : (s.engine_on ? '慢慢来，剩下的交给它。' : '挂机没开，先按一下启动。')}</div>
+            <div class="big">${(s.today_total || 0) >= (s.daily_goal || 40) ? '今日目标已达成，明天 8:00 继续。' : (s.engine_on ? '慢慢来，剩下的交给它。' : '挂机没开，先按一下启动。')}</div>
             <div class="meta">
               <i>完成度 ${pct}%</i>
               <i>分项 ${done}/${items.length}</i>
-              <i>目标 ${s.daily_goal || 45}</i>
+              <i>目标 ${s.daily_goal || 40} 分</i>
             </div>
           </div>
         </div>
@@ -220,17 +220,18 @@
         </div>
       </div>
 
-      <div class="section-label"><h2>留言券</h2><span>${s.comment_used || 0} / ${s.comment_cap || cap} 已发</span></div>
+      <div class="section-label"><h2>留言券</h2><span>${s.comment_used || 0} / ${s.comment_cap || cap} 已发${(s.comment_used || 0) >= (s.comment_cap || cap) ? ' · 已完成' : ''}</span></div>
       <div class="card" style="border-style:dashed">
         <div class="card-head">
           <div><div class="kicker">NOTE / 每日留言</div><div class="card-title">选一句，交给它</div></div>
-          <span class="pill warn">${pool.length} 条可用</span>
+          <span class="pill ${s.comment_done ? '' : 'warn'}">${s.comment_done ? "今日留言已完成" : (pool.length + " 条可用")}</span>
         </div>
         <div class="meter"><i style="width:${Math.min(100, 100 * (s.comment_used || 0) / (s.comment_cap || cap))}%"></i></div>
         <div class="field">
           <label>留言池（每行一条，最多 20 条）</label>
           <textarea class="input" id="f-pool" placeholder="每行一条，留空用内置文案">${esc(pool.join('\n'))}</textarea>
         </div>
+        <div class="field"><label>留言板块（按内容栏目匹配）</label><input class="input" id="f-board" value="${esc(st.comment_board || '站段')}" placeholder="站段" /></div>
         <label class="card-desc" style="display:block;margin-top:12px">每日上限</label>
         <div class="chips">
           ${[1, 2, 3, 4, 5].map((n) => `<button class="chip ${cap === n ? 'on' : ''}" data-act="chip-comment" data-v="${n}">${n} 条</button>`).join('')}
@@ -410,13 +411,18 @@
           toast('在微信里打开后复制带 code 的链接'); break;
         case 'bind-sheet':
           bindSheet(); break;
-        case 'bind-paste':
-          try {
-            const txt = await navigator.clipboard.readText();
+        case 'bind-paste': {
+          let txt = '';
+          try { if (window.GTNative && window.GTNative.clip) txt = window.GTNative.clip() || ''; } catch (e) { }
+          if (!txt) { try { txt = await navigator.clipboard.readText(); } catch (e) { } }
+          if (txt) {
             const el = $('#f-bind'); if (el) el.value = txt;
             toast('已读取剪贴板');
-          } catch (err) { toast('读不到剪贴板，请长按粘贴'); }
+          } else {
+            toast('读不到剪贴板，请长按输入框粘贴');
+          }
           break;
+        }
         case 'bind-submit': {
           const raw = (($('#f-bind') || {}).value || '').trim();
           if (!raw) { toast('请先粘贴授权链接'); break; }
