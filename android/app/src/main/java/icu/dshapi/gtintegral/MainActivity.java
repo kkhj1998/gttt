@@ -94,23 +94,28 @@ public class MainActivity extends Activity {
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
 
-    private void waitAndLoad(int attempt) {
+    private void waitAndLoad(final int attempt) {
         if (web == null) return;
-        web.postDelayed(() -> {
-            if (portOpen()) {
-                web.loadUrl(URL);
-                return;
-            }
-            if (attempt > 240) {
-                String err = ServerService.PY_ERROR;
-                String boot = readBootLog();
-                String detail = (err == null || err.isEmpty() ? "初始化超时" : err)
-                        + (boot.isEmpty() ? "" : "<br><br><span style='font-size:12px;color:#8A8371'>" + boot + "</span>");
-                showPage("本地服务没起来", detail);
-                return;
-            }
-            waitAndLoad(attempt + 1);
-        }, attempt == 0 ? 400 : 900);
+        // 网络探测必须在后台线程，主线程会抛 NetworkOnMainThreadException
+        new Thread(() -> {
+            final boolean open = portOpen();
+            runOnUiThread(() -> {
+                if (web == null) return;
+                if (open) {
+                    web.loadUrl(URL);
+                    return;
+                }
+                if (attempt > 240) {
+                    String err = ServerService.PY_ERROR;
+                    String boot = readBootLog();
+                    String detail = (err == null || err.isEmpty() ? "初始化超时" : err)
+                            + (boot.isEmpty() ? "" : "<br><br><span style='font-size:12px;color:#8A8371'>" + boot + "</span>");
+                    showPage("本地服务没起来", detail);
+                    return;
+                }
+                web.postDelayed(() -> waitAndLoad(attempt + 1), 600);
+            });
+        }, "gt-probe").start();
     }
 
     private String readBootLog() {
