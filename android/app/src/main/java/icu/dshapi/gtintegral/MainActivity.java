@@ -86,6 +86,20 @@ public class MainActivity extends Activity {
             }
 
             @JavascriptInterface
+            public void stopServer() {
+                stopService(new Intent(MainActivity.this, ServerService.class));
+                Schedule.startAt8(MainActivity.this);
+            }
+
+            @JavascriptInterface
+            public void startServer() {
+                Schedule.cancel(MainActivity.this);
+                Intent i = new Intent(MainActivity.this, ServerService.class);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(i);
+                else startService(i);
+            }
+
+            @JavascriptInterface
             public String clip() {
                 try {
                     ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
